@@ -46,8 +46,9 @@ mybatis-plus:
   configuration:
     # 下划线列名 -> 驼峰属性名（project_id -> projectId）。默认就是 true，写出来方便对照
     map-underscore-to-camel-case: true
-    # 开发期把真实 SQL 打到控制台，学习期非常有用；上线换成 NoLoggingImpl 或只留 WARN
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 默认关闭 SQL 日志（v1.0 代码审查采纳项）：StdOutImpl 会把评论正文等参数打到控制台，
+    # 只在开发调试时用 dev profile 打开：--spring.profiles.active=dev
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
   global-config:
     banner: false
     db-config:
@@ -55,7 +56,7 @@ mybatis-plus:
       id-type: auto
 
 app:
-  version: 0.4.0-week04
+  version: 1.0.0
 
 # OpenAPI / Swagger UI
 springdoc:

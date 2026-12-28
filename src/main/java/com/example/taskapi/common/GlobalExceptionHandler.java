@@ -3,6 +3,7 @@ package com.example.taskapi.common;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -98,6 +99,17 @@ public class GlobalExceptionHandler {
         log.warn("唯一约束冲突: {}", e.getMostSpecificCause().getMessage());
         return ResponseEntity.status(ErrorCode.PROJECT_NAME_DUPLICATE.getHttpStatus())
                 .body(ApiResponse.fail(ErrorCode.PROJECT_NAME_DUPLICATE));
+    }
+
+    /**
+     * 数据库约束冲突（第 5 周 V3 外键兜底）：并发下父行已被删除、子行才插入时触发。
+     * 返回 409 而不是 500，说明"数据冲突，请刷新后重试"。
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
+        log.warn("数据约束冲突: {}", e.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(ErrorCode.DATA_CONFLICT.getHttpStatus())
+                .body(ApiResponse.fail(ErrorCode.DATA_CONFLICT));
     }
 
     /** 路径不存在：不要让它落到兜底分支变成 500 */

@@ -25,7 +25,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 级联删除测试（第 4 周）：数据库没建外键，删项目 / 删任务时的级联全靠 Service 的 @Transactional。
+ * 级联删除测试（第 4 周）：删项目 / 删任务时的级联由 Service 的 @Transactional 完成。
+ *
+ * <p>第 5 周 V3 在数据库层补了外键（ON DELETE CASCADE）作为兜底，
+ * 这里仍主要验证应用层的删除顺序与事务：删完不能有孤儿行、不能误删别的项目的数据。
  *
  * <p>固定数据：
  * <pre>

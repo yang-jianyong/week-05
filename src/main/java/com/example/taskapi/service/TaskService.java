@@ -42,6 +42,9 @@ public class TaskService {
 
     private static final String DEFAULT_STATUS = TaskStatus.TODO.name();
 
+    /** 流转日志的默认操作人（v1.0 代码审查采纳项 LOW-01：与 V2 的 DEFAULT 'system' 对齐） */
+    private static final String DEFAULT_OPERATOR = "system";
+
     /** 流转说明的最大长度，与 task_status_log.note VARCHAR(200) 对齐（代码审查采纳项：提取魔法数字） */
     static final int MAX_NOTE_LENGTH = 200;
 
@@ -198,7 +201,7 @@ public class TaskService {
         log.setToStatus(to);
         log.setNote(note == null || note.isBlank() ? null : note.trim());
         log.setOperator(request.operator() == null || request.operator().isBlank()
-                ? "system" : request.operator().trim());
+                ? DEFAULT_OPERATOR : request.operator().trim());
         statusLogMapper.insert(log);
 
         return toLogResponse(log);

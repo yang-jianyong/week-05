@@ -33,7 +33,7 @@ mybatis-plus:
       id-type: auto
 
 app:
-  version: test
+  version: 1.0.0
 
 springdoc:
   api-docs:

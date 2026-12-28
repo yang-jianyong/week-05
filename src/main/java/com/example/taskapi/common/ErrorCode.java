@@ -30,6 +30,9 @@ public enum ErrorCode {
     /** 第 4 周新增：状态机不允许的流转（TODO→DONE、DONE→TODO、原状态不变） */
     TASK_STATUS_ILLEGAL(40902, "任务状态流转不合法", HttpStatus.CONFLICT),
 
+    /** 第 5 周新增：数据库约束冲突（V3 外键兜底，并发下父行被删时触发） */
+    DATA_CONFLICT(40903, "数据冲突，请刷新后重试", HttpStatus.CONFLICT),
+
     INTERNAL_ERROR(50000, "服务器内部错误", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final int code;

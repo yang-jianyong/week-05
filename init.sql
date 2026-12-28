@@ -1,14 +1,16 @@
 -- ============================================================
 -- init.sql —— 重置数据库（只建库，不建表）
 --
--- 表结构已经交给 Java 应用管理了（第 3 周 V1 + 第 4 周 V2，自动按版本号顺序执行）：
---   src/main/resources/db/migration/V1__init_schema.sql           project / task
+-- 表结构已经交给 Java 应用管理了（Flyway 按版本号顺序自动执行）：
+--   src/main/resources/db/migration/V1__init_schema.sql            project / task
 --   src/main/resources/db/migration/V2__comment_and_status_log.sql task_comment / task_status_log
+--   src/main/resources/db/migration/V3__add_foreign_keys.sql       三条 1:N 外键（ON DELETE CASCADE）
 -- 应用启动时 Flyway 会自动执行它们（MySQL 库不存在时，JDBC 驱动也会先建库），
 -- 所以正常情况下这个文件根本不用跑 —— 它的作用只有一个：把库清空重来。
 --
 -- 用法（会删掉两个库里的全部数据，本地教学库才可执行）：
 --   mysql -uroot -p < init.sql
+--   或在 VS Code 的数据库插件里打开本文件执行
 --   然后启动应用，Flyway 会重新建表，并留下 flyway_schema_history 记账表
 --
 -- 想确认表建得对不对：
@@ -29,4 +31,4 @@ CREATE DATABASE task_api_test
     DEFAULT COLLATE utf8mb4_0900_ai_ci;
 
 SELECT '数据库已重置，表结构将在应用启动时由 Flyway 创建' AS result,
-       'db/migration/V1__init_schema.sql + V2__comment_and_status_log.sql（共 4 张业务表）' AS 建表脚本;
+       'db/migration/V1 + V2 + V3（4 张业务表 + 3 条外键）' AS 建表脚本;

@@ -1,0 +1,15 @@
+# 开发调试 profile（v1.0 新增，配合 application.yml 的默认 NoLoggingImpl）
+#
+# 默认不生效；只在显式指定 profile 时加载：
+#   java -jar target/task-api-1.0.0.jar --spring.profiles.active=dev
+#   或 mvn spring-boot:run -Dspring-boot.run.profiles=dev
+#
+# 作用：打开 MyBatis 的 SQL 日志，把真实 SQL 和参数打到控制台，方便学习/排错。
+# 注意：会打印评论正文等请求参数，仅限本地开发使用，不要在生产环境开启。
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+logging:
+  level:
+    com.example.taskapi: DEBUG
