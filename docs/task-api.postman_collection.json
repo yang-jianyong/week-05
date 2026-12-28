@@ -1,0 +1,377 @@
+{
+  "info": {
+    "name": "任务管理 API v1.0",
+    "description": "任务管理 API v1.0 的 Postman API 集合（21 个请求：19 个业务接口 + /api/health + /actuator/health）。\n\n使用方式：\n1. 先按 README 启动服务（默认 http://127.0.0.1:8080）；\n2. Postman → Import → 选择本文件；\n3. 按「项目管理 → 任务管理 → 评论管理」顺序执行；\n4. 新建项目/任务/评论的请求带有 Tests 脚本，会自动把返回的 id 写入集合变量 projectId / taskId / commentId，后续请求无需手动改。\n\n统一响应格式：{ code, message, data, timestamp }，code=0 表示成功。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8080", "description": "服务地址（换端口时改这里）" },
+    { "key": "projectId", "value": "1", "description": "项目 id，创建项目后自动更新" },
+    { "key": "taskId", "value": "1", "description": "任务 id，创建任务后自动更新" },
+    { "key": "commentId", "value": "1", "description": "评论 id，创建评论后自动更新" }
+  ],
+  "item": [
+    {
+      "name": "0. 健康检查",
+      "item": [
+        {
+          "name": "GET 健康检查 /api/health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] },
+            "description": "返回 status、version=1.0.0、app=task-api"
+          },
+          "response": []
+        },
+        {
+          "name": "GET Actuator 健康检查 /actuator/health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] },
+            "description": "Spring Boot Actuator 健康检查，返回 {\"status\":\"UP\"}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1. 项目管理（8 个）",
+      "item": [
+        {
+          "name": "POST 新增项目",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res.data && res.data.id) { pm.collectionVariables.set('projectId', res.data.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"演示项目\", \"description\": \"第 5 周 v1.0\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/projects", "host": ["{{baseUrl}}"], "path": ["api", "projects"] },
+            "description": "201 成功；名称重复返回 409 / code=40901；成功后自动写入变量 projectId"
+          },
+          "response": []
+        },
+        {
+          "name": "POST 创建项目并添加首个任务（事务）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res.data && res.data.id) { pm.collectionVariables.set('projectId', res.data.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"带首任务的项目\", \"description\": \"一次事务创建项目与首任务\", \"firstTaskTitle\": \"首个任务\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/projects/with-first-task", "host": ["{{baseUrl}}"], "path": ["api", "projects", "with-first-task"] },
+            "description": "同一事务内创建项目 + 首个任务；firstTaskTitle 为空白时返回 400 且项目一并回滚"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 项目分页列表",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects?page=1&size=10&keyword=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "projects"],
+              "query": [
+                { "key": "page", "value": "1", "description": "页码，从 1 开始" },
+                { "key": "size", "value": "10", "description": "每页条数，1-100" },
+                { "key": "keyword", "value": "", "description": "项目名称关键字，可留空" }
+              ]
+            },
+            "description": "分页结构：data.records / total / current / size"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 项目详情",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/projects/{{projectId}}", "host": ["{{baseUrl}}"], "path": ["api", "projects", "{{projectId}}"] },
+            "description": "项目不存在返回 404 / code=40403"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 项目概览（任务数 + 评论数）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/projects/{{projectId}}/summary", "host": ["{{baseUrl}}"], "path": ["api", "projects", "{{projectId}}", "summary"] },
+            "description": "跨表统计：taskCount、commentCount（评论数走 JOIN task 的 COUNT）"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 项目下的任务列表",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/projects/{{projectId}}/tasks?page=1&size=10&status=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "projects", "{{projectId}}", "tasks"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "status", "value": "", "description": "TODO / DOING / DONE，可不传" }
+              ]
+            },
+            "description": "项目不存在返回 404 / code=40403，而不是空列表"
+          },
+          "response": []
+        },
+        {
+          "name": "PUT 修改项目",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"演示项目（已改）\", \"description\": \"更新描述\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/projects/{{projectId}}", "host": ["{{baseUrl}}"], "path": ["api", "projects", "{{projectId}}"] },
+            "description": "只传要改的字段即可；重名返回 409 / code=40901"
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE 删除项目（级联）",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/projects/{{projectId}}", "host": ["{{baseUrl}}"], "path": ["api", "projects", "{{projectId}}"] },
+            "description": "204 No Content；同一事务内级联删除项目下任务、评论、状态日志（V3 外键再兜底）"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. 任务管理（7 个）",
+      "item": [
+        {
+          "name": "POST 新增任务",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res.data && res.data.id) { pm.collectionVariables.set('taskId', res.data.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"projectId\": {{projectId}}, \"title\": \"写 README\", \"description\": \"第 5 周文档\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/tasks", "host": ["{{baseUrl}}"], "path": ["api", "tasks"] },
+            "description": "201 成功，status 默认 TODO；所属项目不存在返回 404 / code=40403；成功后自动写入变量 taskId"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 任务分页 + 条件查询",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?page=1&size=10&projectId={{projectId}}&status=&keyword=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "projectId", "value": "{{projectId}}" },
+                { "key": "status", "value": "", "description": "TODO / DOING / DONE，可不传" },
+                { "key": "keyword", "value": "", "description": "标题关键字（% 和 _ 按字面量处理）" }
+              ]
+            },
+            "description": "支持 status、projectId、keyword 组合筛选；size 超过 100 返回 400"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 任务详情",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}"] },
+            "description": "任务不存在返回 404 / code=40401"
+          },
+          "response": []
+        },
+        {
+          "name": "PUT 修改任务（标题/描述）",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"写 README v1.0\", \"description\": \"更新描述\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}"] },
+            "description": "不能修改 status：请求体带 status 返回 400 / code=40002，状态只能走 PATCH /status"
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH 变更任务状态（状态机）",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"DOING\", \"note\": \"开始开发\", \"operator\": \"张三\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}/status", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}", "status"] },
+            "description": "合法流转：TODO→DOING、DOING→TODO/DONE、DONE→DOING；非法流转返回 409 / code=40902 且不写日志；note 最长 200 字"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 任务状态流转日志",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}/status-logs", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}", "status-logs"] },
+            "description": "按 id 倒序返回该任务的全部流转日志"
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE 删除任务（级联）",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}"] },
+            "description": "204；同一事务内删除任务及其评论、状态日志"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. 评论管理（4 个）",
+      "item": [
+        {
+          "name": "POST 给任务新增评论",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res.data && res.data.id) { pm.collectionVariables.set('commentId', res.data.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"content\": \"第一条评论\", \"author\": \"张三\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}", "comments"] },
+            "description": "201；content 最多 500 字、author 最多 30 字；任务不存在返回 404 / code=40401；成功后自动写入变量 commentId"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 按任务查评论（分页）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/comments?page=1&size=10&keyword=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "comments"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "keyword", "value": "", "description": "评论内容关键字" }
+              ]
+            },
+            "description": "单表分页查询，新的在前；任务不存在返回 404 / code=40401"
+          },
+          "response": []
+        },
+        {
+          "name": "GET 全局评论列表（三表 JOIN）",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/comments?page=1&size=10&projectId={{projectId}}&taskId=&keyword=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "comments"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "keyword", "value": "", "description": "同时匹配评论内容和任务标题" },
+                { "key": "taskId", "value": "", "description": "按任务筛选，可不传" },
+                { "key": "projectId", "value": "{{projectId}}", "description": "按项目筛选，可不传" }
+              ]
+            },
+            "description": "CommentMapper.xml 三表 JOIN：返回 taskTitle、taskStatus、projectId、projectName；taskId/projectId 不存在返回 404"
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE 删除评论",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{commentId}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{commentId}}"] },
+            "description": "204；不存在返回 404 / code=40404"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

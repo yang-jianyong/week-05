@@ -1,15 +1,17 @@
-# ER 图与数据库设计（第 4 周：4 张表）
+# ER 图与数据库设计（任务管理 API v1.0：4 张表）
 
-第 4 周在第 3 周 `project` / `task` 两张表的基础上，新增 `task_comment`（评论）和 `task_status_log`（状态流转日志）。
-4 张表的建表语句全部由 Flyway 迁移文件管理，**应用启动时自动执行**，不需要手工跑 SQL：
+第 4 周在第 3 周 `project` / `task` 两张表的基础上，新增 `task_comment`（评论）和 `task_status_log`（状态流转日志）；
+第 5 周 v1.0 通过 `V3` 迁移补上了三条外键约束（`ON DELETE CASCADE`），表结构本身不变。
+4 张表的建表与变更全部由 Flyway 迁移文件管理，**应用启动时自动执行**，不需要手工跑 SQL：
 
-| 迁移文件 | 建了什么 | 对应周 |
+| 迁移文件 | 内容 | 对应周 |
 |---|---|---|
-| `db/migration/V1__init_schema.sql` | `project`、`task` | 第 3 周 |
-| `db/migration/V2__comment_and_status_log.sql` | `task_comment`、`task_status_log` | **第 4 周新增** |
+| `db/migration/V1__init_schema.sql` | 建表 `project`、`task` | 第 3 周 |
+| `db/migration/V2__comment_and_status_log.sql` | 建表 `task_comment`、`task_status_log` | 第 4 周 |
+| `db/migration/V3__add_foreign_keys.sql` | 清理孤儿数据 + 三条外键（CASCADE） | **第 5 周新增** |
 
 > 铁律：已经执行过的迁移文件**不许改内容**（Flyway 会核对校验和，改了启动直接报 `Migration checksum mismatch`）。
-> 之后要改表结构，一律新增 `V3__xxx.sql`。
+> 之后要改表结构，一律新增 `V3__xxx.sql` —— 本项目的 `V3` 就是这么来的。
 
 ## 1. ER 图
 
@@ -127,30 +129,16 @@ CREATE TABLE task_status_log (
 2. **低区分度单列索引价值有限**：`status` 只有 3 个值，数据量大时 MySQL 可能直接全表扫；真到那一步应建联合索引 `(project_id, status)`。本周数据量小，先不优化
 3. **`LIKE '%关键字%'` 用不上索引**：前导 `%` 让 B+ 树无法定位起点，`keyword` 搜索数据量大时会慢，这是设计取舍，不是 bug
 
-## 5. 为什么没加外键约束
+## 5. 外键约束：第 5 周 V3 补上了
 
-`task.project_id`、`task_comment.task_id`、`task_status_log.task_id` 都只建了普通索引，没有 `FOREIGN KEY ... REFERENCES`。
-
-**加外键的好处**：数据库层面保证不会出现孤儿行，删除父行时行为明确（`ON DELETE CASCADE` 或 `RESTRICT`）。
-
-**不加的理由（本周的选择）**：
-
-1. 清库重建简单：不用记 `DROP TABLE` 的先后顺序
-2. 自动化测试清表简单：`@BeforeEach` 里按 日志 → 评论 → 任务 → 项目 的顺序 `DELETE`，不会被约束挡住
-3. 以后拆表 / 分库分表时跨库外键根本不存在，早一点习惯"应用层保证一致性"更平滑
-
-**代价：一致性全部靠代码 + 事务保证**。对应到代码就是三处"应用层外键"：
-
-| 关系 | 代码里的保证 | 测试 |
-|---|---|---|
-| 任务必须属于存在的项目 | `TaskService.create` 先 `requireProject(projectId)`，不存在抛 404 | `TaskApiTest` |
-| 评论必须属于存在的任务 | `CommentService.create` 先 `requireTask(taskId)`，不存在抛 404 | `CommentApiTest` |
-| 删项目要删干净 | `ProjectService.delete` 同一事务内：删评论 → 删日志 → 删任务 → 删项目 | `CascadeDeleteTest` |
-| 删任务要删干净 | `TaskService.delete` 同一事务内：删评论 → 删日志 → 删任务 | `CascadeDeleteTest` |
-
-**如果老师要求体现约束**，加上即可：
+第 4 周建表时（V1 / V2）没有加外键，级联删除与存在性校验全靠应用层；
+第 5 周代码审查把"无外键在并发下可能留下孤儿数据"列为 LOW-02，于是新增 `V3__add_foreign_keys.sql`：
 
 ```sql
+-- 先清理可能已存在的孤儿行（正常业务不会有，防止历史库加约束失败）
+DELETE c FROM task_comment c LEFT JOIN task t ON t.id = c.task_id WHERE t.id IS NULL;
+-- …（task_status_log、task 同理）
+
 ALTER TABLE task
     ADD CONSTRAINT fk_task_project FOREIGN KEY (project_id)
     REFERENCES project (id) ON DELETE CASCADE;
@@ -162,7 +150,18 @@ ALTER TABLE task_status_log
     REFERENCES task (id) ON DELETE CASCADE;
 ```
 
-加了之后 `@BeforeEach` 清表顺序必须改成"先子后父"，`DROP TABLE` 同样。
+**现在有两层保证（双保险）**：
+
+| 关系 | 数据库层（V3 外键） | 应用层（代码里的检查与事务） | 测试 |
+|---|---|---|---|
+| 任务必须属于存在的项目 | `fk_task_project`，插入孤儿任务直接被拒 | `TaskService.create` 先 `requireProject`，不存在返回 404 | `ForeignKeyConstraintTest`、`TaskApiTest` |
+| 评论必须属于存在的任务 | `fk_comment_task`，插入孤儿评论直接被拒 | `CommentService.create` 先 `requireTask`，不存在返回 404 | `ForeignKeyConstraintTest`、`CommentApiTest` |
+| 删项目要删干净 | `ON DELETE CASCADE` | `ProjectService.delete` 同一事务内：删评论 → 删日志 → 删任务 → 删项目 | `CascadeDeleteTest` |
+| 删任务要删干净 | `ON DELETE CASCADE` | `TaskService.delete` 同一事务内：删评论 → 删日志 → 删任务 | `CascadeDeleteTest` |
+
+**应用层为什么没删**：接口层面的 404 提示、错误码语义（40401/40403）以及"事务内按顺序删除"仍是业务行为的一部分；
+外键只是最后一道兜底（并发下绕过检查时由数据库拦住，`GlobalExceptionHandler` 会把它转成 409 / `code=40903`）。
+`@BeforeEach` 清表顺序仍然保持 **子表 → 父表**（日志/评论 → 任务 → 项目），否则会被外键挡住。
 
 ## 6. 关联查询与索引的对应关系
 

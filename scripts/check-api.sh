@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # ============================================================
-# 第 4 周接口冒烟脚本（核心流程：项目 → 任务 → 评论 → 状态流转 → 关联查询 → 级联删除）
+# 任务管理 API v1.0 冒烟脚本（核心流程：项目 → 任务 → 评论 → 状态流转 → 关联查询 → 级联删除）
 #   用法：bash scripts/check-api.sh
-#   前提：服务已启动（java -jar target/task-api-0.4.0.jar），空库也能跑（表由 Flyway 建）
+#   前提：服务已启动（java -jar target/task-api-1.0.0.jar），空库也能跑（表由 Flyway V1/V2/V3 创建）
 #   可选：BASE_URL=http://127.0.0.1:8081/api bash scripts/check-api.sh
 # 注意：只用 curl + python3 读 JSON，不直连数据库；跑完自动清理自己建的数据
 # ============================================================
 set -u
 B=${BASE_URL:-http://127.0.0.1:8080/api}
+ROOT=${B%/api}
 PASS=0
 FAIL=0
 NAME="验收项目$(date +%H%M%S)"
@@ -22,10 +23,12 @@ jget() { python3 -c "import sys,json;d=json.load(sys.stdin);print($1)" 2>/dev/nu
 echo "== 0. 服务是否在线 =="
 CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "$B/health")
 if [ "$CODE" != "200" ]; then
-  echo "  服务没起来（$B/health 返回 $CODE）。先启动：java -jar target/task-api-0.4.0.jar"
+  echo "  服务没起来（$B/health 返回 $CODE）。先启动：java -jar target/task-api-1.0.0.jar"
   exit 1
 fi
 pass "健康检查 200"
+VERSION=$(curl -s "$B/health" | jget "d.get('version')")
+check "版本号是 1.0.0" "1.0.0" "$VERSION"
 
 echo "== 1. 项目管理 =="
 R=$(curl -s -w '\n%{http_code}' -X POST "$B/projects" -H "Content-Type: application/json" \
@@ -126,9 +129,9 @@ CODE=$(curl -s -o /dev/null -w "%{http_code}" "$B/comments?projectId=$PID")
 check "按已删项目查评论 → 404" "404" "$CODE"
 
 echo "== 7. 文档 =="
-CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:8080/v3/api-docs")
+CODE=$(curl -s -o /dev/null -w "%{http_code}" "$ROOT/v3/api-docs")
 check "/v3/api-docs → 200" "200" "$CODE"
-CODE=$(curl -s -o /dev/null -w "%{http_code}" -L "http://127.0.0.1:8080/swagger-ui.html")
+CODE=$(curl -s -o /dev/null -w "%{http_code}" -L "$ROOT/swagger-ui.html")
 check "/swagger-ui.html → 200" "200" "$CODE"
 
 # 清理：删掉脚本建的验收项目（若前面没删成功）
